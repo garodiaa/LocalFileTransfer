@@ -20,6 +20,64 @@
 
 ---
 
+## 📐 Architecture & Workflow Diagrams
+
+### System Component Architecture
+
+```mermaid
+graph TD
+    subgraph Windows_PC["💻 Windows PC (Host)"]
+        EXE["⚡ LocalFileTransfer.exe<br>(Desktop Tkinter Controller)"]
+        FLASK["🐍 Flask Web Server<br>(app.py)"]
+        CFG["⚙️ Config Manager<br>(config.json / AppData)"]
+        FS[("📁 Target Storage Folder<br>(Selected Photos & Videos)")]
+        
+        EXE -->|Start / Stop Server| FLASK
+        EXE -->|Load / Save Preferences| CFG
+        FLASK -->|Stream Read / Write| FS
+    end
+
+    subgraph iPhone_Device["📱 iPhone / Mobile Device"]
+        CAM["📷 Camera App"]
+        SAFARI["🌐 iOS Safari Browser<br>(Web Application)"]
+    end
+
+    CAM -->|1. Scan QR Code| SAFARI
+    SAFARI <-->|2. Local Wi-Fi Network<br>HTTP / REST API| FLASK
+```
+
+### File Transfer Sequence Workflow
+
+```mermaid
+sequenceDiagram
+    autonumber
+    actor User as 👤 iPhone User
+    participant Safari as 📱 iOS Safari
+    participant Flask as 🐍 Flask Server (PC)
+    participant Storage as 📁 PC Disk Storage
+
+    Note over User, Storage: iPhone → PC Batch Photo & Video Upload Flow
+    User->>Safari: Select 100+ Photos/Videos & Tap Upload
+    loop For Each File
+        Safari->>Flask: POST /api/upload (Chunked File Payload)
+        Flask->>Storage: Write to temp file (.uploading)
+        Storage-->>Flask: Write complete
+        Flask->>Storage: Resolve duplicates (Overwrite or auto-rename)
+        Flask-->>Safari: HTTP 200 OK (Upload Complete)
+        Safari->>User: Update Live Progress Bar & Speed Meter (MB/s)
+    end
+
+    Note over User, Storage: PC → iPhone Download & Batch ZIP Archive Flow
+    User->>Safari: Browse PC Folders & Select Files
+    Safari->>Flask: GET /api/download-zip?files=...
+    Flask->>Storage: Read selected target files
+    Flask->>Flask: Compress files into ZIP stream
+    Flask-->>Safari: Stream ZIP Archive Payload
+    Safari->>User: Save files to iPhone Photos / Files App
+```
+
+---
+
 ## ✨ Features
 
 ### 📱 Mobile Web App (iPhone / iOS Safari)
