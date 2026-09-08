@@ -1,0 +1,312 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, user-scalable=no">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="description" content="Transfer photos and videos between iPhone and PC over your local Wi-Fi network.">
+    <title>Local File Transfer</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="/static/style.css">
+    <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>📁</text></svg>">
+</head>
+<body>
+    <!-- PIN Modal -->
+    <div id="pin-modal" class="modal" style="display:none;">
+        <div class="modal-content glass-card">
+            <div class="modal-icon">🔒</div>
+            <h2>Enter PIN</h2>
+            <p class="text-muted">This server requires a PIN to access.</p>
+            <input type="password" id="pin-input" class="input" inputmode="numeric" placeholder="Enter PIN" autocomplete="off">
+            <div id="pin-error" class="error-text" style="display:none;"></div>
+            <button id="pin-submit" class="btn btn-primary btn-block">Unlock</button>
+        </div>
+    </div>
+
+    <!-- Main App -->
+    <div id="app" class="app-container">
+        <!-- Header -->
+        <header class="app-header glass-blur">
+            <div class="header-content">
+                <h1 class="app-title">
+                    <span class="app-icon">⚡</span>
+                    Local Transfer
+                </h1>
+                <div id="connection-status" class="status-dot status-connected" title="Connected"></div>
+            </div>
+        </header>
+
+        <!-- Pages -->
+        <main class="app-main">
+            <!-- Upload Page -->
+            <section id="page-upload" class="page active">
+                <div class="page-content">
+                    <!-- Subfolder selector -->
+                    <div class="card glass-card">
+                        <div class="card-header">
+                            <span class="card-icon">📂</span>
+                            <span class="card-title">Destination</span>
+                        </div>
+                        <div class="card-body">
+                            <div id="upload-root" class="text-muted text-sm"></div>
+                            <div class="subfolder-row">
+                                <select id="subfolder-select" class="input select">
+                                    <option value="">Root folder</option>
+                                </select>
+                                <button id="btn-new-subfolder" class="btn btn-ghost btn-icon" title="New folder">
+                                    ➕
+                                </button>
+                            </div>
+                            <div id="new-subfolder-form" class="subfolder-form" style="display:none;">
+                                <input type="text" id="new-subfolder-input" class="input" placeholder="New folder name">
+                                <div class="btn-row">
+                                    <button id="btn-create-subfolder" class="btn btn-sm btn-primary">Create</button>
+                                    <button id="btn-cancel-subfolder" class="btn btn-sm btn-ghost">Cancel</button>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Drop zone / file picker -->
+                    <div id="drop-zone" class="drop-zone card glass-card">
+                        <div class="drop-zone-content">
+                            <div class="drop-zone-icon">📸</div>
+                            <div class="drop-zone-text">
+                                <p class="drop-zone-title">Select Photos & Videos</p>
+                                <p class="drop-zone-subtitle">Tap to choose files, or drag & drop</p>
+                            </div>
+                            <button id="btn-choose-files" class="btn btn-primary btn-lg">
+                                Choose Files
+                            </button>
+                            <input type="file" id="file-input" multiple accept="image/*,video/*,.heic,.heif,.mov,.mp4,.jpg,.jpeg,.png,.gif,.pdf,.doc,.docx,.zip" style="display:none;">
+                        </div>
+                    </div>
+
+                    <!-- Upload queue (hidden until files selected) -->
+                    <div id="upload-panel" class="card glass-card" style="display:none;">
+                        <div class="card-header">
+                            <span class="card-icon">📤</span>
+                            <span class="card-title">Upload Queue</span>
+                            <span id="upload-count" class="badge">0</span>
+                        </div>
+                        <div class="card-body">
+                            <!-- Summary bar -->
+                            <div class="upload-summary">
+                                <div class="progress-bar-container">
+                                    <div id="overall-progress-bar" class="progress-bar">
+                                        <div id="overall-progress-fill" class="progress-fill"></div>
+                                    </div>
+                                    <span id="overall-progress-text" class="progress-text">0%</span>
+                                </div>
+                                <div class="upload-stats">
+                                    <div class="stat">
+                                        <span class="stat-label">Files</span>
+                                        <span id="stat-files" class="stat-value">0 / 0</span>
+                                    </div>
+                                    <div class="stat">
+                                        <span class="stat-label">Speed</span>
+                                        <span id="stat-speed" class="stat-value">—</span>
+                                    </div>
+                                    <div class="stat">
+                                        <span class="stat-label">Uploaded</span>
+                                        <span id="stat-uploaded" class="stat-value">0 B</span>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <!-- Action buttons -->
+                            <div class="upload-actions">
+                                <button id="btn-start-upload" class="btn btn-primary btn-block">
+                                    Upload All
+                                </button>
+                                <button id="btn-cancel-upload" class="btn btn-danger btn-block" style="display:none;">
+                                    Cancel
+                                </button>
+                                <button id="btn-retry-failed" class="btn btn-warning btn-block" style="display:none;">
+                                    Retry Failed
+                                </button>
+                                <button id="btn-clear-queue" class="btn btn-ghost btn-block" style="display:none;">
+                                    Clear & Start Over
+                                </button>
+                            </div>
+
+                            <!-- File list -->
+                            <div id="upload-list" class="upload-list"></div>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+            <!-- Files Page -->
+            <section id="page-files" class="page">
+                <div class="page-content">
+                    <!-- Breadcrumbs -->
+                    <div id="breadcrumbs" class="breadcrumbs glass-card">
+                        <a href="#" class="crumb" data-path="">Home</a>
+                    </div>
+
+                    <!-- Sort bar -->
+                    <div class="sort-bar">
+                        <button class="sort-btn active" data-sort="name" data-dir="asc">
+                            Name ↑
+                        </button>
+                        <button class="sort-btn" data-sort="size">
+                            Size
+                        </button>
+                        <button class="sort-btn" data-sort="modified">
+                            Date
+                        </button>
+                    </div>
+
+                    <!-- Select actions -->
+                    <div id="select-actions" class="select-actions" style="display:none;">
+                        <div class="select-info">
+                            <span id="select-count">0</span> selected
+                        </div>
+                        <div class="select-btns">
+                            <button id="btn-select-all" class="btn btn-sm btn-ghost">Select All</button>
+                            <button id="btn-deselect-all" class="btn btn-sm btn-ghost">Deselect</button>
+                            <button id="btn-download-selected" class="btn btn-sm btn-primary">Download</button>
+                        </div>
+                    </div>
+
+                    <!-- File list -->
+                    <div id="file-list" class="file-list">
+                        <div class="loading-spinner">
+                            <div class="spinner"></div>
+                            <p>Loading files...</p>
+                        </div>
+                    </div>
+
+                    <!-- ZIP preparation overlay -->
+                    <div id="zip-overlay" class="overlay" style="display:none;">
+                        <div class="overlay-content glass-card">
+                            <div class="spinner"></div>
+                            <h3>Preparing download...</h3>
+                            <p id="zip-info"></p>
+                            <p class="text-muted">Please keep this page open.</p>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+            <!-- Settings Page -->
+            <section id="page-settings" class="page">
+                <div class="page-content">
+                    <div class="card glass-card">
+                        <div class="card-header">
+                            <span class="card-icon">⚙️</span>
+                            <span class="card-title">Server Settings</span>
+                        </div>
+                        <div class="card-body settings-list">
+                            <div class="setting-item">
+                                <label class="setting-label">Upload Folder</label>
+                                <div id="setting-folder" class="setting-value text-muted">—</div>
+                            </div>
+                            <div class="setting-item">
+                                <label class="setting-label">Port</label>
+                                <div id="setting-port" class="setting-value">—</div>
+                            </div>
+                            <div class="setting-item">
+                                <label class="setting-label">Max Upload Size</label>
+                                <div class="setting-control">
+                                    <select id="setting-max-size" class="input select">
+                                        <option value="1024">1 GB</option>
+                                        <option value="2048">2 GB</option>
+                                        <option value="4096">4 GB</option>
+                                        <option value="8192" selected>8 GB</option>
+                                        <option value="16384">16 GB</option>
+                                    </select>
+                                </div>
+                            </div>
+                            <div class="setting-item">
+                                <label class="setting-label">Concurrent Uploads</label>
+                                <div class="setting-control">
+                                    <select id="setting-concurrency" class="input select">
+                                        <option value="1">1</option>
+                                        <option value="2">2</option>
+                                        <option value="3" selected>3</option>
+                                        <option value="4">4</option>
+                                        <option value="5">5</option>
+                                    </select>
+                                </div>
+                            </div>
+                            <div class="setting-item">
+                                <label class="setting-label">File Name Conflicts</label>
+                                <div class="setting-control">
+                                    <select id="setting-overwrite" class="input select">
+                                        <option value="false">Create copy (e.g. file (1).jpg)</option>
+                                        <option value="true">Overwrite existing file</option>
+                                    </select>
+                                </div>
+                            </div>
+                            <div class="setting-item">
+                                <label class="setting-label">PIN Protection</label>
+                                <div class="setting-control">
+                                    <input type="text" id="setting-pin" class="input" placeholder="No PIN (disabled)" inputmode="numeric">
+                                </div>
+                                <p class="text-muted text-sm">Leave empty to disable. Changes apply on next page load.</p>
+                            </div>
+                            <button id="btn-save-settings" class="btn btn-primary btn-block">Save Settings</button>
+                            <div id="settings-saved" class="success-text" style="display:none;">Settings saved!</div>
+                        </div>
+                    </div>
+
+                    <!-- Stats -->
+                    <div class="card glass-card">
+                        <div class="card-header">
+                            <span class="card-icon">📊</span>
+                            <span class="card-title">Transfer Statistics</span>
+                        </div>
+                        <div class="card-body">
+                            <div class="stats-grid">
+                                <div class="stat-card">
+                                    <div class="stat-number" id="stats-uploaded">0</div>
+                                    <div class="stat-desc">Files uploaded</div>
+                                </div>
+                                <div class="stat-card">
+                                    <div class="stat-number" id="stats-downloaded">0</div>
+                                    <div class="stat-desc">Files downloaded</div>
+                                </div>
+                                <div class="stat-card">
+                                    <div class="stat-number" id="stats-received">0 B</div>
+                                    <div class="stat-desc">Data received</div>
+                                </div>
+                                <div class="stat-card">
+                                    <div class="stat-number" id="stats-sent">0 B</div>
+                                    <div class="stat-desc">Data sent</div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </section>
+        </main>
+
+        <!-- Bottom Navigation -->
+        <nav class="bottom-nav glass-blur">
+            <button class="nav-btn active" data-page="upload">
+                <span class="nav-icon">📤</span>
+                <span class="nav-label">Upload</span>
+            </button>
+            <button class="nav-btn" data-page="files">
+                <span class="nav-icon">📁</span>
+                <span class="nav-label">Files</span>
+            </button>
+            <button class="nav-btn" data-page="settings">
+                <span class="nav-icon">⚙️</span>
+                <span class="nav-label">Settings</span>
+            </button>
+        </nav>
+    </div>
+
+    <script>
+        // Pass server-side state to JS
+        window.__PIN_REQUIRED__ = {{ 'true' if pin_required else 'false' }};
+    </script>
+    <script src="/static/app.js"></script>
+</body>
+</html>

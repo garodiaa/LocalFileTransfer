@@ -1,0 +1,7 @@
+__pycache__/
+*.pyc
+config.json
+.thumbcache/
+temp/
+_test_*/
+test_app.py
