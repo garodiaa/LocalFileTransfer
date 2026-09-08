@@ -2,7 +2,7 @@
 
 > A fast, cloud-free local network file transfer application for **Windows PC** and **iPhone**. Transfer hundreds of photos and videos over Wi-Fi without cloud storage, third-party accounts, or internet connectivity.
 
-[![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20iOS%20%7C%20Web-blue.svg)](https://github.com)
+[![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20iOS%20%7C%20Web-blue.svg)](https://github.com/garodiaa/LocalFileTransfer)
 [![Python](https://img.shields.io/badge/python-3.8%2B-blue.svg)](https://www.python.org/)
 [![Executable](https://img.shields.io/badge/executable-Standalone%20.exe-emerald.svg)](dist/LocalFileTransfer.exe)
 [![License](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
@@ -61,8 +61,8 @@ You can run **Local File Transfer** using either the **Standalone Windows Execut
 
 #### 1. Clone & Install Dependencies
 ```bash
-git clone https://github.com/your-username/local-file-transfer.git
-cd local-file-transfer
+git clone https://github.com/garodiaa/LocalFileTransfer.git
+cd LocalFileTransfer
 pip install -r requirements.txt
 ```
 
