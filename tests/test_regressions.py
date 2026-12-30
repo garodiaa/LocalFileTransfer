@@ -23,6 +23,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import app as app_module
 import config
 import network
+import server
 
 
 class TempConfigTestCase(unittest.TestCase):
@@ -238,6 +239,28 @@ class PingTests(TempConfigTestCase):
         config.update_config({"pin": "1234"})
         self.assertEqual(self.client.get("/api/ping").status_code, 204)
         self.assertEqual(self.client.get("/api/stats").status_code, 401)
+
+
+class DesktopLogTests(TempConfigTestCase):
+    def test_server_threads_can_log_while_the_window_is_busy(self):
+        handlers = server.logger.handlers[:]
+        self.addCleanup(lambda: setattr(server.logger, "handlers", handlers))
+        window = server.ServerApp()
+        self.addCleanup(window.destroy)
+        finished = []
+
+        def busy():
+            # Runs on the window's thread, so the window cannot respond meanwhile
+            thread = threading.Thread(target=server.logger.info, args=("from a server thread",), daemon=True)
+            thread.start()
+            thread.join(3)
+            finished.append(not thread.is_alive())
+            window.after(300, window.quit)
+
+        window.after(10, busy)
+        window.mainloop()
+        self.assertEqual(finished, [True])
+        self.assertIn("from a server thread", window.log_text.get("1.0", "end"))
 
 
 if __name__ == "__main__":

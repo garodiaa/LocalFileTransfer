@@ -6,6 +6,7 @@ Tkinter GUI for folder selection, server start/stop, QR code, and stats.
 import io
 import logging
 import os
+import queue
 import socket
 import sys
 import threading
@@ -303,33 +304,40 @@ class ServerApp(tk.Tk):
         return card
 
     def _setup_log_handler(self):
-        """Add a logging handler that writes to the Tkinter text widget."""
-        class TkHandler(logging.Handler):
-            def __init__(self, text_widget, app):
-                super().__init__()
-                self.text_widget = text_widget
-                self.app = app
+        """
+        Show log messages in the window.
 
+        Server threads must not call Tkinter: the call waits for the window's thread
+        while holding the logging lock, and the app freezes if that thread is also
+        logging. So they only add to a queue, which the window's thread reads.
+        """
+        log_queue = queue.SimpleQueue()
+
+        class QueueHandler(logging.Handler):
             def emit(self, record):
-                msg = self.format(record) + "\n"
-                try:
-                    self.app.after(0, self._write, msg)
-                except Exception:
-                    pass
+                log_queue.put(self.format(record) + "\n")
 
-            def _write(self, msg):
-                self.text_widget.configure(state=tk.NORMAL)
-                self.text_widget.insert(tk.END, msg)
-                self.text_widget.see(tk.END)
-                # Keep log buffer manageable
-                lines = int(self.text_widget.index('end-1c').split('.')[0])
-                if lines > 200:
-                    self.text_widget.delete('1.0', f'{lines - 150}.0')
-                self.text_widget.configure(state=tk.DISABLED)
-
-        handler = TkHandler(self.log_text, self)
+        self._log_queue = log_queue
+        handler = QueueHandler()
         handler.setFormatter(logging.Formatter("[%(asctime)s] %(message)s", datefmt="%H:%M:%S"))
         logger.addHandler(handler)
+        self._show_queued_logs()
+
+    def _show_queued_logs(self):
+        """Move queued log messages into the log area, then check again shortly."""
+        messages = []
+        while not self._log_queue.empty():
+            messages.append(self._log_queue.get())
+        if messages:
+            self.log_text.configure(state=tk.NORMAL)
+            self.log_text.insert(tk.END, "".join(messages))
+            # Keep log buffer manageable
+            lines = int(self.log_text.index('end-1c').split('.')[0])
+            if lines > 200:
+                self.log_text.delete('1.0', f'{lines - 150}.0')
+            self.log_text.see(tk.END)
+            self.log_text.configure(state=tk.DISABLED)
+        self.after(100, self._show_queued_logs)
 
     def choose_folder(self):
         """Open Windows folder picker dialog."""
