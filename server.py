@@ -34,12 +34,14 @@ BG_CARD = "#1e293b"
 BG_INPUT = "#1e293b"
 TEXT_PRIMARY = "#f1f5f9"
 TEXT_SECONDARY = "#94a3b8"
-TEXT_MUTED = "#64748b"
+TEXT_MUTED = "#8494ab"
 ACCENT = "#3b82f6"
 ACCENT_HOVER = "#60a5fa"
 SUCCESS = "#10b981"
 DANGER = "#ef4444"
 BORDER = "#334155"
+
+QR_SIZE = 190  # pixels
 
 
 class ServerApp(tk.Tk):
@@ -48,7 +50,6 @@ class ServerApp(tk.Tk):
 
         self.title("Local File Transfer")
         self.configure(bg=BG_PRIMARY)
-        self.resizable(False, False)
         self.protocol("WM_DELETE_WINDOW", self.on_close)
 
         # State
@@ -71,14 +72,15 @@ class ServerApp(tk.Tk):
         self._build_ui()
         self._center_window()
 
-
     def _center_window(self):
+        """Center the window and fix its size, so changing content cannot resize it."""
         self.update_idletasks()
-        w = self.winfo_width()
-        h = self.winfo_height()
+        w = self.winfo_reqwidth()
+        h = self.winfo_reqheight()
+        self.minsize(w, h)
         x = (self.winfo_screenwidth() // 2) - (w // 2)
         y = (self.winfo_screenheight() // 2) - (h // 2)
-        self.geometry(f"+{x}+{y}")
+        self.geometry(f"{w}x{h}+{x}+{y}")
 
     def _build_ui(self):
         # Main container with padding
@@ -123,6 +125,7 @@ class ServerApp(tk.Tk):
             insertbackground=TEXT_PRIMARY, relief=tk.FLAT,
             highlightthickness=1, highlightcolor=ACCENT,
             highlightbackground=BORDER,
+            disabledbackground=BG_SECONDARY, disabledforeground=TEXT_SECONDARY,
         )
         self.folder_entry.pack(side=tk.LEFT, fill=tk.X, expand=True, ipady=6)
 
@@ -149,6 +152,7 @@ class ServerApp(tk.Tk):
             insertbackground=TEXT_PRIMARY, relief=tk.FLAT,
             highlightthickness=1, highlightcolor=ACCENT,
             highlightbackground=BORDER, justify=tk.CENTER,
+            disabledbackground=BG_SECONDARY, disabledforeground=TEXT_SECONDARY,
         )
         self.port_entry.pack(side=tk.LEFT, padx=(8, 0), ipady=4)
 
@@ -161,6 +165,7 @@ class ServerApp(tk.Tk):
         self.url_label = tk.Label(
             url_row, textvariable=self.url_var,
             font=self.mono_font, fg=ACCENT_HOVER, bg=BG_CARD, cursor="hand2",
+            width=len("http://255.255.255.255:65535"), anchor=tk.W,
         )
         self.url_label.pack(side=tk.LEFT, padx=(8, 0))
         self.url_label.bind("<Button-1>", lambda e: self.copy_url())
@@ -175,28 +180,34 @@ class ServerApp(tk.Tk):
         copy_btn.pack(side=tk.RIGHT)
 
         # --- QR Code ---
-        self.qr_frame = tk.Frame(port_card, bg=BG_CARD)
-        self.qr_frame.pack(fill=tk.X, pady=(12, 0))
-        
-        qr_container = tk.Frame(self.qr_frame, bg="white", padx=10, pady=10)
-        qr_container.pack(pady=(0, 4))
-        
-        self.qr_label = tk.Label(qr_container, bg="white")
-        self.qr_label.pack()
-        
-        self.qr_hint = tk.Label(
-            self.qr_frame, text="Scan with your iPhone camera",
-            font=self.small_font, fg=TEXT_MUTED, bg=BG_CARD,
+        qr_card = self._card(right_pane, "📱  Connect Your Phone")
+
+        # Fixed size, so the layout is the same with and without a QR code
+        self.qr_box = tk.Frame(qr_card, width=QR_SIZE, height=QR_SIZE)
+        self.qr_box.pack_propagate(False)
+        self.qr_box.pack()
+
+        self.qr_label = tk.Label(
+            self.qr_box, font=self.small_font, fg=TEXT_MUTED, wraplength=QR_SIZE - 30,
         )
-        self.qr_hint.pack(pady=(4, 0))
-        self.qr_frame.pack_forget()  # Hidden until server starts
+        self.qr_label.pack(expand=True)
+
+        tk.Label(
+            qr_card, text="Scan with your iPhone camera, on the same Wi-Fi",
+            font=self.small_font, fg=TEXT_MUTED, bg=BG_CARD,
+        ).pack(pady=(8, 0))
+        self._clear_qr()
 
         # --- Control Buttons ---
         btn_frame = tk.Frame(left_pane, bg=BG_PRIMARY)
-        btn_frame.pack(fill=tk.X, pady=(16, 0))
+        btn_frame.pack(fill=tk.X, pady=(4, 16))
+
+        # Start and Stop take turns in the same spot
+        toggle_frame = tk.Frame(btn_frame, bg=BG_PRIMARY)
+        toggle_frame.pack(fill=tk.X)
 
         self.start_btn = tk.Button(
-            btn_frame, text="▶  Start Server",
+            toggle_frame, text="▶  Start Server",
             font=self.heading_font, bg=SUCCESS, fg="white",
             activebackground="#059669", activeforeground="white",
             relief=tk.FLAT, cursor="hand2", pady=8, borderwidth=0,
@@ -207,7 +218,7 @@ class ServerApp(tk.Tk):
         self.start_btn.bind("<Leave>", lambda e: self.start_btn.config(bg=SUCCESS))
 
         self.stop_btn = tk.Button(
-            btn_frame, text="■  Stop Server",
+            toggle_frame, text="■  Stop Server",
             font=self.heading_font, bg=DANGER, fg="white",
             activebackground="#dc2626", activeforeground="white",
             relief=tk.FLAT, cursor="hand2", pady=8, borderwidth=0,
@@ -258,7 +269,7 @@ class ServerApp(tk.Tk):
         log_card = self._card(right_pane, "📋  Log", expand=True)
 
         self.log_text = tk.Text(
-            log_card, height=18, width=50, font=self.small_font,
+            log_card, height=8, width=50, font=self.small_font,
             bg=BG_PRIMARY, fg=TEXT_SECONDARY,
             relief=tk.FLAT, wrap=tk.WORD,
             highlightthickness=1, highlightcolor=BORDER, highlightbackground=BORDER,
@@ -459,8 +470,7 @@ class ServerApp(tk.Tk):
         self.folder_entry.config(state=tk.NORMAL)
         self.port_entry.config(state=tk.NORMAL)
 
-        # Hide QR
-        self.qr_frame.pack_forget()
+        self._clear_qr()
 
         # Stop stats polling
         if self.stats_job:
@@ -475,21 +485,28 @@ class ServerApp(tk.Tk):
             import qrcode
             from PIL import ImageTk
 
-            qr = qrcode.QRCode(version=1, box_size=4, border=2)
+            qr = qrcode.QRCode(border=4)
             qr.add_data(url)
             qr.make(fit=True)
-            img = qr.make_image(fill_color="white", back_color=BG_CARD)
+            # Whole pixels per module keep the edges sharp
+            qr.box_size = QR_SIZE // (qr.modules_count + 2 * qr.border)
+            img = qr.make_image(fill_color="black", back_color="white").convert("RGB")
 
-            # Convert to PhotoImage
-            img = img.resize((160, 160))
             self._qr_photo = ImageTk.PhotoImage(img)
-            self.qr_label.config(image=self._qr_photo)
-            self.qr_frame.pack(fill=tk.X, pady=(12, 0))
+            self.qr_box.config(bg="white")
+            self.qr_label.config(image=self._qr_photo, bg="white")
 
         except ImportError:
+            self._clear_qr("QR code unavailable. Type the address into your phone instead.")
             logger.warning("QR code library not available. Install: pip install qrcode[pil]")
         except Exception as e:
+            self._clear_qr("QR code unavailable. Type the address into your phone instead.")
             logger.warning(f"Could not generate QR code: {e}")
+
+    def _clear_qr(self, message="Start the server to show the QR code"):
+        """Show a message in place of the QR code."""
+        self.qr_box.config(bg=BG_PRIMARY)
+        self.qr_label.config(image="", text=message, bg=BG_PRIMARY)
 
     def _poll_stats(self):
         """Periodically update transfer statistics."""

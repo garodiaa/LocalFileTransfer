@@ -94,6 +94,61 @@
     }
 
     // ---------------------------------------------------------------
+    // Connection status
+    // ---------------------------------------------------------------
+    const PING_TIMEOUT = 4000;
+    let pingTimer = null;
+    let pingFailures = 0;
+    let lastUploadProgress = 0;
+
+    async function isServerReachable() {
+        // Upload progress already proves the connection works
+        if (Date.now() - lastUploadProgress < 5000) return true;
+
+        const controller = new AbortController();
+        const timeout = setTimeout(() => controller.abort(), PING_TIMEOUT);
+        try {
+            const resp = await fetch('/api/ping', { cache: 'no-store', signal: controller.signal });
+            return resp.ok;
+        } catch {
+            return false;
+        } finally {
+            clearTimeout(timeout);
+        }
+    }
+
+    async function checkConnection() {
+        clearTimeout(pingTimer);
+        if (document.hidden) return; // resumes on visibilitychange
+
+        const ok = await isServerReachable();
+        pingFailures = ok ? 0 : pingFailures + 1;
+        // One failure can be a brief Wi-Fi hiccup, so wait for a second
+        if (ok || pingFailures >= 2) showConnected(ok);
+
+        clearTimeout(pingTimer);
+        pingTimer = setTimeout(checkConnection, ok ? 5000 : 2000);
+    }
+
+    function showConnected(connected) {
+        const label = connected ? 'Connected' : 'Disconnected';
+        const dot = $('#connection-status');
+        dot.classList.toggle('status-connected', connected);
+        dot.classList.toggle('status-disconnected', !connected);
+        dot.title = label;
+        dot.setAttribute('aria-label', label);
+        const banner = $('#connection-banner');
+        banner.style.display = connected ? 'none' : 'block';
+        // Move the page down so the banner does not cover it
+        $('.app-main').style.paddingTop = connected ? '' : banner.offsetHeight + 'px';
+    }
+
+    function initConnectionStatus() {
+        document.addEventListener('visibilitychange', checkConnection);
+        checkConnection();
+    }
+
+    // ---------------------------------------------------------------
     // PIN Authentication
     // ---------------------------------------------------------------
     function showPinModal() {
@@ -209,9 +264,11 @@
             // Restore selection if still exists
             if (currentVal) select.value = currentVal;
 
-            // Show root folder path
+            // Show the folder name only; the full path is on the Settings page
             if (data.root) {
-                $('#upload-root').textContent = data.root;
+                const name = data.root.split(/[\\/]/).filter(Boolean).pop() || data.root;
+                $('#upload-root').textContent = `Saving to "${name}" on your PC`;
+                $('#upload-root').title = data.root;
             }
         } catch (e) {
             console.error('Failed to load subfolders:', e);
@@ -330,6 +387,7 @@
 
     function showUploadPanel() {
         $('#upload-panel').style.display = 'block';
+        setQueueLayout(true);
         $('#upload-count').textContent = state.uploadQueue.length;
 
         const hasWaiting = state.uploadQueue.some(i => i.status === 'waiting');
@@ -340,6 +398,16 @@
         $('#btn-cancel-upload').style.display = state.uploading ? 'flex' : 'none';
         $('#btn-retry-failed').style.display = (hasFailed && !state.uploading) ? 'flex' : 'none';
         $('#btn-clear-queue').style.display = (allDone && !state.uploading) ? 'flex' : 'none';
+    }
+
+    // With files queued, shrink the picker and show the pinned upload bar
+    function setQueueLayout(hasFiles) {
+        $('#drop-zone').classList.toggle('compact', hasFiles);
+        $('#btn-choose-files').textContent = hasFiles ? 'Add More Files' : 'Choose Files';
+        $('#btn-choose-files').classList.toggle('btn-primary', !hasFiles);
+        $('#btn-choose-files').classList.toggle('btn-ghost', hasFiles);
+        $('#upload-bar').style.display = hasFiles ? 'block' : 'none';
+        $('#page-upload').classList.toggle('has-upload-bar', hasFiles);
     }
 
     function renderUploadList() {
@@ -511,6 +579,7 @@
         item.xhr = xhr;
 
         xhr.upload.addEventListener('progress', (e) => {
+            lastUploadProgress = Date.now();
             if (e.lengthComputable) {
                 item.progress = Math.round((e.loaded / e.total) * 100);
                 item.bytesUploaded = e.loaded;
@@ -606,6 +675,7 @@
         state.uploading = false;
 
         $('#upload-panel').style.display = 'none';
+        setQueueLayout(false);
         $('#upload-list').innerHTML = '';
         $('#overall-progress-fill').style.width = '0%';
         $('#overall-progress-text').textContent = '0%';
@@ -644,6 +714,7 @@
         state.currentPath = path || '';
         state.selectedFiles.clear();
         updateSelectActions();
+        $('#btn-select-all').style.display = 'none';
 
         const container = $('#file-list');
         container.innerHTML = '<div class="loading-spinner"><div class="spinner"></div><p>Loading files...</p></div>';
@@ -659,6 +730,8 @@
             }
 
             state.fileItems = data.items || [];
+            const hasFiles = state.fileItems.some(i => i.type !== 'folder');
+            $('#btn-select-all').style.display = hasFiles ? 'block' : 'none';
             renderBreadcrumbs(data.breadcrumbs || []);
             sortAndRenderFiles();
 
@@ -1019,6 +1092,7 @@
         initSelectButtons();
         initSettings();
         initPin();
+        initConnectionStatus();
 
         if (!window.__PIN_REQUIRED__) {
             initApp();

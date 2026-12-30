@@ -142,10 +142,9 @@ class PortTests(TempConfigTestCase):
         port = server.port
         thread = threading.Thread(target=server.serve_forever)
         thread.start()
-        conn = http.client.HTTPConnection("127.0.0.1", port, timeout=10)
-        self.addCleanup(conn.close)
-        conn.request("GET", "/api/stats")
-        conn.getresponse().read()  # the connection stays open (keep-alive)
+        # Connected but idle, so the server side of the connection stays open
+        client = socket.create_connection(("127.0.0.1", port), timeout=10)
+        self.addCleanup(client.close)
         server.shutdown()
         thread.join()
 
@@ -232,6 +231,13 @@ class ConfigValidationTests(TempConfigTestCase):
             "/api/upload", data={"file": (io.BytesIO(b"x"), "a.txt")},
         )
         self.assertEqual(response.status_code, 200)
+
+
+class PingTests(TempConfigTestCase):
+    def test_ping_works_without_the_pin(self):
+        config.update_config({"pin": "1234"})
+        self.assertEqual(self.client.get("/api/ping").status_code, 204)
+        self.assertEqual(self.client.get("/api/stats").status_code, 401)
 
 
 if __name__ == "__main__":

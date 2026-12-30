@@ -358,6 +358,11 @@ def create_app(config_override=None):
         pin = cfg.get("pin", "")
         return render_template("index.html", pin_required=bool(pin))
 
+    @app.route("/api/ping")
+    def ping():
+        """Lets the page check that the server is reachable. Needs no PIN."""
+        return "", 204, {"Cache-Control": "no-store"}
+
     @app.route("/api/auth", methods=["POST"])
     def auth():
         """Authenticate with PIN."""

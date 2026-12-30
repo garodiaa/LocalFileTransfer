@@ -35,9 +35,13 @@
                     <span class="app-icon">⚡</span>
                     Local Transfer
                 </h1>
-                <div id="connection-status" class="status-dot status-connected" title="Connected"></div>
+                <div id="connection-status" class="status-dot status-connected" title="Connected" role="img" aria-label="Connected"></div>
             </div>
         </header>
+
+        <div id="connection-banner" class="connection-banner" role="alert" style="display:none;">
+            Connection lost. Check that the PC app is running and this device is on the same Wi-Fi.
+        </div>
 
         <!-- Pages -->
         <main class="app-main">
@@ -51,7 +55,7 @@
                             <span class="card-title">Destination</span>
                         </div>
                         <div class="card-body">
-                            <div id="upload-root" class="text-muted text-sm"></div>
+                            <div id="upload-root" class="upload-root text-muted text-sm"></div>
                             <div class="subfolder-row">
                                 <select id="subfolder-select" class="input select">
                                     <option value="">Root folder</option>
@@ -93,48 +97,39 @@
                             <span id="upload-count" class="badge">0</span>
                         </div>
                         <div class="card-body">
-                            <!-- Summary bar -->
-                            <div class="upload-summary">
-                                <div class="progress-bar-container">
-                                    <div id="overall-progress-bar" class="progress-bar">
-                                        <div id="overall-progress-fill" class="progress-fill"></div>
-                                    </div>
-                                    <span id="overall-progress-text" class="progress-text">0%</span>
-                                </div>
-                                <div class="upload-stats">
-                                    <div class="stat">
-                                        <span class="stat-label">Files</span>
-                                        <span id="stat-files" class="stat-value">0 / 0</span>
-                                    </div>
-                                    <div class="stat">
-                                        <span class="stat-label">Speed</span>
-                                        <span id="stat-speed" class="stat-value">—</span>
-                                    </div>
-                                    <div class="stat">
-                                        <span class="stat-label">Uploaded</span>
-                                        <span id="stat-uploaded" class="stat-value">0 B</span>
-                                    </div>
-                                </div>
-                            </div>
-
-                            <!-- Action buttons -->
-                            <div class="upload-actions">
-                                <button id="btn-start-upload" class="btn btn-primary btn-block">
-                                    Upload All
-                                </button>
-                                <button id="btn-cancel-upload" class="btn btn-danger btn-block" style="display:none;">
-                                    Cancel
-                                </button>
-                                <button id="btn-retry-failed" class="btn btn-warning btn-block" style="display:none;">
-                                    Retry Failed
-                                </button>
-                                <button id="btn-clear-queue" class="btn btn-ghost btn-block" style="display:none;">
-                                    Clear & Start Over
-                                </button>
-                            </div>
-
                             <!-- File list -->
                             <div id="upload-list" class="upload-list"></div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Progress and buttons, pinned above the bottom navigation -->
+                <div id="upload-bar" class="upload-bar glass-blur" style="display:none;">
+                    <div class="upload-bar-content">
+                        <div class="progress-bar-container">
+                            <div id="overall-progress-bar" class="progress-bar">
+                                <div id="overall-progress-fill" class="progress-fill"></div>
+                            </div>
+                            <span id="overall-progress-text" class="progress-text">0%</span>
+                        </div>
+                        <div class="upload-stats">
+                            <span><span id="stat-files">0 / 0</span> files</span>
+                            <span id="stat-uploaded">0 B</span>
+                            <span id="stat-speed">—</span>
+                        </div>
+                        <div class="upload-actions">
+                            <button id="btn-start-upload" class="btn btn-primary btn-block">
+                                Upload All
+                            </button>
+                            <button id="btn-cancel-upload" class="btn btn-danger btn-block" style="display:none;">
+                                Cancel
+                            </button>
+                            <button id="btn-retry-failed" class="btn btn-warning btn-block" style="display:none;">
+                                Retry Failed
+                            </button>
+                            <button id="btn-clear-queue" class="btn btn-ghost btn-block" style="display:none;">
+                                Start Over
+                            </button>
                         </div>
                     </div>
                 </div>
@@ -159,6 +154,7 @@
                         <button class="sort-btn" data-sort="modified">
                             Date
                         </button>
+                        <button id="btn-select-all" class="select-all-btn" style="display:none;">Select all</button>
                     </div>
 
                     <!-- Select actions -->
@@ -167,8 +163,7 @@
                             <span id="select-count">0</span> selected
                         </div>
                         <div class="select-btns">
-                            <button id="btn-select-all" class="btn btn-sm btn-ghost">Select All</button>
-                            <button id="btn-deselect-all" class="btn btn-sm btn-ghost">Deselect</button>
+                            <button id="btn-deselect-all" class="btn btn-sm btn-ghost">Clear</button>
                             <button id="btn-download-selected" class="btn btn-sm btn-primary">Download</button>
                         </div>
                     </div>
