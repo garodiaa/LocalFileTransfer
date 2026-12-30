@@ -5,6 +5,36 @@ Detects local IP and checks port availability.
 
 import socket
 
+from werkzeug.serving import ThreadedWSGIServer
+
+
+def _set_bind_options(sock):
+    """
+    Make binding fail when another program is already using the port.
+    On Windows, SO_REUSEADDR lets two programs share a port, so claim it exclusively.
+    """
+    if hasattr(socket, "SO_EXCLUSIVEADDRUSE"):
+        sock.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
+    else:
+        sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+
+
+class _LanServer(ThreadedWSGIServer):
+    allow_reuse_address = False  # _set_bind_options handles this
+
+    def server_bind(self):
+        _set_bind_options(self.socket)
+        super().server_bind()
+
+
+def create_server(host, port, app):
+    """Create a threaded server for a WSGI app. Raises OSError if it cannot bind."""
+    try:
+        return _LanServer(host, port, app)
+    except SystemExit:
+        # Werkzeug exits the whole process on a bind error, which would close the GUI
+        raise OSError(f"Could not open port {port}. It may be in use by another program.") from None
+
 
 def get_local_ip():
     """
@@ -39,18 +69,17 @@ def get_local_ip():
 def is_port_available(port, host="0.0.0.0"):
     """Check if a port is available for binding."""
     try:
-        s = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
-        s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
-        s.bind((host, port))
-        s.close()
+        with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
+            _set_bind_options(s)
+            s.bind((host, port))
         return True
     except OSError:
         return False
 
 
-def find_available_port(start=8000, end=8100, host="0.0.0.0"):
-    """Find the next available port in a range."""
-    for port in range(start, end):
+def find_available_port(start=8000, host="0.0.0.0"):
+    """Find the next available port, trying up to 100 ports from start."""
+    for port in range(start, min(start + 100, 65536)):
         if is_port_available(port, host):
             return port
     return None

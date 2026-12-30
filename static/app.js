@@ -984,6 +984,8 @@
                     saved.style.display = 'block';
                     setTimeout(() => { saved.style.display = 'none'; }, 2000);
                     loadSettings();
+                } else {
+                    alert(data.error || 'Failed to save settings');
                 }
             } catch (e) {
                 alert('Failed to save settings');

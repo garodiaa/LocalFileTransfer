@@ -13,6 +13,7 @@ import shutil
 import tempfile
 import threading
 import time
+import uuid
 import zipfile
 from datetime import datetime
 from functools import wraps
@@ -30,7 +31,7 @@ from flask import (
 )
 from werkzeug.utils import secure_filename
 
-from config import get_config, update_config
+from config import get_config, update_config, validate_updates
 
 # ---------------------------------------------------------------------------
 # Transfer statistics (thread-safe)
@@ -89,9 +90,11 @@ def _safe_path(root, user_path):
     joined = os.path.join(root, user_path)
     resolved = os.path.realpath(joined)
 
-    # Must be within root (or be root itself)
+    # Must be within root (or be root itself). A drive root such as "D:\\" already
+    # ends with a separator, so strip it before adding one.
     root_normalized = os.path.realpath(root)
-    if not (resolved == root_normalized or resolved.startswith(root_normalized + os.sep)):
+    root_prefix = root_normalized.rstrip(os.sep) + os.sep
+    if not (resolved == root_normalized or resolved.startswith(root_prefix)):
         return None
 
     return resolved
@@ -141,6 +144,11 @@ def _sanitize_filename(filename):
         return "unnamed"
 
     return filename
+
+
+# Held while choosing a final filename and moving the upload into place, so that
+# simultaneous uploads cannot pick the same name.
+_finalize_lock = threading.Lock()
 
 
 def _unique_filename(directory, filename):
@@ -262,20 +270,23 @@ def _get_thumbnail_path(file_path):
     return os.path.join(_thumb_cache_dir, hash_key + ".jpg")
 
 
-def _cleanup_stale_uploads(directory):
-    """Remove leftover .uploading temp files from previous sessions."""
+def _cleanup_stale_uploads(directory, include_subfolders=True):
+    """
+    Remove leftover ".<name>.uploading" temp files from previous sessions.
+    Only looks in the folder and its immediate subfolders, where the web page uploads,
+    because the folder may be a whole drive.
+    """
     count = 0
     try:
         for entry in os.scandir(directory):
-            if entry.is_file() and entry.name.endswith(".uploading"):
+            if entry.is_file() and entry.name.startswith(".") and entry.name.endswith(".uploading"):
                 try:
                     os.remove(entry.path)
                     count += 1
                 except OSError:
                     pass
-            elif entry.is_dir():
-                # Also clean subdirectories
-                _cleanup_stale_uploads(entry.path)
+            elif include_subfolders and entry.is_dir():
+                _cleanup_stale_uploads(entry.path, include_subfolders=False)
     except OSError:
         pass
     if count > 0:
@@ -394,18 +405,11 @@ def create_app(config_override=None):
         if not uploaded.filename:
             return jsonify({"error": "No filename provided."}), 400
 
-        # Sanitize and generate unique filename
         original_name = _sanitize_filename(uploaded.filename)
-        cfg = get_config()
-        if cfg.get("overwrite_existing", False):
-            final_name = original_name
-        else:
-            final_name = _unique_filename(dest_dir, original_name)
+        overwrite = get_config().get("overwrite_existing", False)
 
-        # Write to temp file first, then rename
-        temp_name = f".{final_name}.uploading"
-        temp_path = os.path.join(dest_dir, temp_name)
-        final_path = os.path.join(dest_dir, final_name)
+        # Write to a temp file unique to this request, then rename
+        temp_path = os.path.join(dest_dir, f".{uuid.uuid4().hex}.uploading")
 
         bytes_written = 0
         try:
@@ -420,7 +424,12 @@ def create_app(config_override=None):
                     bytes_written += len(chunk)
 
             # Rename to final name (atomic on same filesystem)
-            os.replace(temp_path, final_path)
+            with _finalize_lock:
+                if overwrite:
+                    final_name = original_name
+                else:
+                    final_name = _unique_filename(dest_dir, original_name)
+                os.replace(temp_path, os.path.join(dest_dir, final_name))
 
             _increment_stat("files_uploaded")
             _increment_stat("bytes_received", bytes_written)
@@ -733,10 +742,15 @@ def create_app(config_override=None):
     def update_config_api():
         """Update configuration from web interface."""
         data = request.get_json(silent=True) or {}
+        if not isinstance(data, dict):
+            return jsonify({"error": "Expected a JSON object."}), 400
         allowed_keys = {"pin", "max_upload_size_mb", "concurrent_uploads", "overwrite_existing"}
         updates = {k: v for k, v in data.items() if k in allowed_keys}
+        error = validate_updates(updates)
+        if error:
+            return jsonify({"error": error}), 400
         if updates:
-            cfg = update_config(updates)
+            update_config(updates)
             # Update Flask's max content length if changed
             if "max_upload_size_mb" in updates:
                 app.config["MAX_CONTENT_LENGTH"] = updates["max_upload_size_mb"] * 1024 * 1024

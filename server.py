@@ -23,7 +23,7 @@ logger = logging.getLogger("filetransfer")
 
 # Local imports
 from config import get_config, load_config, save_config, update_config
-from network import find_available_port, get_local_ip, is_port_available
+from network import create_server, find_available_port, get_local_ip, is_port_available
 
 # ---------------------------------------------------------------------------
 # Color palette (matching web UI)
@@ -398,13 +398,7 @@ class ServerApp(tk.Tk):
 
             self.flask_app = create_app()
 
-            # Use werkzeug's make_server for clean shutdown
-            from werkzeug.serving import make_server
-
-            self.werkzeug_server = make_server(
-                "0.0.0.0", port, self.flask_app,
-                threaded=True,
-            )
+            self.werkzeug_server = create_server("0.0.0.0", port, self.flask_app)
 
             self.server_thread = threading.Thread(
                 target=self._run_server, daemon=True

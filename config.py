@@ -40,8 +40,30 @@ DEFAULT_CONFIG = {
     "overwrite_existing": False,
 }
 
+# Allowed range for each integer setting
+_INT_RANGES = {
+    "port": (1, 65535),
+    "max_upload_size_mb": (1, 1024 * 1024),
+    "thumbnail_size": (16, 2048),
+    "concurrent_uploads": (1, 10),
+}
+
 _lock = threading.Lock()
 _config = None
+
+
+def validate_updates(updates):
+    """Return an error message for the first invalid setting, or None if all are valid."""
+    for key, value in updates.items():
+        if key in _INT_RANGES:
+            low, high = _INT_RANGES[key]
+            # bool is a subclass of int, so exclude it explicitly
+            if not isinstance(value, int) or isinstance(value, bool) or not low <= value <= high:
+                return f"{key} must be a whole number from {low} to {high}."
+        elif key in DEFAULT_CONFIG and type(value) is not type(DEFAULT_CONFIG[key]):
+            expected = "true or false" if isinstance(DEFAULT_CONFIG[key], bool) else "text"
+            return f"{key} must be {expected}."
+    return None
 
 
 def load_config():
@@ -54,7 +76,10 @@ def load_config():
                 with open(CONFIG_FILE, "r", encoding="utf-8") as f:
                     saved = json.load(f)
                 if isinstance(saved, dict):
-                    _config.update(saved)
+                    # Keep the default for any saved value that is invalid
+                    _config.update({
+                        k: v for k, v in saved.items() if validate_updates({k: v}) is None
+                    })
             except (json.JSONDecodeError, OSError):
                 pass  # Use defaults on corrupted file
         return dict(_config)
